@@ -123,7 +123,8 @@ $chain = new ChainSettingsProvider(providers: [
 `CachedSettingsProvider` is a PSR-16 read cache. Since 1.1.0 it is also
 **write-through**: when the inner provider implements `WritableSettingsProvider`,
 `set()`/`remove()` delegate to it and invalidate the cached entry for the key —
-so reads never observe a stale value after a write. Bind it as the single
+so the next read observes the new value. If the cache fails to delete the entry,
+the write still succeeds and the old value may be served until its TTL expires. Bind it as the single
 `WritableSettingsProvider`/`SettingsProvider` and the cache stays coherent
 automatically.
 
@@ -266,7 +267,7 @@ $states = $inspector->describeAll(); // list<SettingState> for every declared ke
 - Setting keys are validated against `/^[a-z][a-z0-9_.-]*$/`.
 - Type coercion is centralized in `SettingDefinition::cast()`.
 - Type mismatches throw `SettingTypeMismatchException`; getters do not return raw untyped values.
-- Cache failures in `CachedSettingsProvider` are treated as cache misses and do not bypass type checks.
+- Cache failures in `CachedSettingsProvider` (including an unavailable backend) are treated as cache misses and do not bypass type checks.
 - Cache keys include namespace and version: `yii3-settings:v1:<key>`.
 - `secret=true` is only allowed for `SettingType::String` — enforced at construction.
 - Secret plaintext must never be logged or included in exception messages (enforced by implementations).

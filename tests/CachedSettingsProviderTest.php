@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Rasuvaeff\Yii3Settings\Tests;
 
+use Psr\SimpleCache\CacheException;
 use Psr\SimpleCache\CacheInterface;
 use Psr\SimpleCache\InvalidArgumentException;
 use Rasuvaeff\Understudy\Arg;
@@ -15,6 +16,7 @@ use Rasuvaeff\Yii3Settings\SettingsProvider;
 use Rasuvaeff\Yii3Settings\SettingType;
 use Testo\Assert;
 use Testo\Codecov\Covers;
+use Testo\Data\DataProvider;
 use Testo\Expect;
 use Testo\Lifecycle\BeforeTest;
 use Testo\Test;
@@ -179,6 +181,42 @@ final class CachedSettingsProviderTest
         );
 
         Assert::same($provider->get('test.key'), 'fallback');
+    }
+
+    #[DataProvider('cacheOutageProvider')]
+    public function getAnswersFromInnerWhileTheCacheIsDown(\Throwable $outage): void
+    {
+        $cache = Understudy::for(CacheInterface::class);
+        when(fn() => $cache->get(Arg::any()))->throws($outage);
+        when(fn() => $cache->set(Arg::any(), Arg::any(), Arg::any()))->throws($outage);
+
+        Assert::same($this->providerWith(cache: $cache, ttl: 60)->get('test.key'), 'value');
+    }
+
+    #[DataProvider('cacheOutageProvider')]
+    public function writesSucceedWhileTheCacheIsDown(\Throwable $outage): void
+    {
+        $cache = Understudy::for(CacheInterface::class);
+        when(fn() => $cache->delete(Arg::any()))->throws($outage);
+        $inner = new FakeWritableSettingsProvider(values: ['mail.from' => 'old@example.com']);
+        $provider = new CachedSettingsProvider(
+            inner: $inner,
+            cache: $cache,
+            definitions: ['mail.from' => new SettingDefinition(key: 'mail.from', type: SettingType::String)],
+        );
+
+        $provider->set('mail.from', 'new@example.com');
+        Assert::same($inner->values()['mail.from'], 'new@example.com');
+
+        $provider->remove('mail.from');
+        Assert::false($inner->has('mail.from'));
+    }
+
+    /** @return iterable<string, array{\Throwable}> */
+    public static function cacheOutageProvider(): iterable
+    {
+        yield 'PSR-16 cache exception' => [new class ('cache is down') extends \RuntimeException implements CacheException {}];
+        yield 'exception of the cache client' => [new \RuntimeException('connection refused')];
     }
 
     public function setDelegatesToInnerAndInvalidatesCache(): void
