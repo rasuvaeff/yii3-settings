@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Rasuvaeff\Yii3Settings;
 
 use Psr\SimpleCache\CacheInterface;
-use Psr\SimpleCache\InvalidArgumentException;
 
 /**
  * @api
@@ -50,19 +49,20 @@ final readonly class CachedSettingsProvider implements WritableSettingsProvider
 
         try {
             $cached = $this->cache->get(key: $cacheKey);
+        } catch (\Throwable) {
+            // PSR-16 clients also throw their own exceptions when the backend is down.
+            $cached = null;
+        }
 
-            if ($cached !== null) {
-                return $this->definitions[$key]->cast($cached);
-            }
-        } catch (InvalidArgumentException) {
-            // Fall through to inner provider.
+        if ($cached !== null) {
+            return $this->definitions[$key]->cast($cached);
         }
 
         $value = $this->inner->get($key);
 
         try {
             $this->cache->set(key: $cacheKey, value: $value, ttl: $this->ttl);
-        } catch (InvalidArgumentException) {
+        } catch (\Throwable) {
             // Cache write failure is non-critical.
         }
 
@@ -73,7 +73,7 @@ final readonly class CachedSettingsProvider implements WritableSettingsProvider
     {
         try {
             $this->cache->delete(key: $this->cacheKey($key));
-        } catch (InvalidArgumentException) {
+        } catch (\Throwable) {
             // Cache delete failure is non-critical.
         }
     }
@@ -81,7 +81,8 @@ final readonly class CachedSettingsProvider implements WritableSettingsProvider
     /**
      * Persists the value through the inner writable provider and invalidates the
      * cached entry so the next read observes the new value. The cache is cleared
-     * only after a successful write.
+     * only after a successful write. A cache that fails to delete the entry does
+     * not fail the write: the old value may be served until its TTL expires.
      */
     #[\Override]
     public function set(string $key, mixed $value): void

@@ -124,8 +124,9 @@ $chain = new ChainSettingsProvider(providers: [
 `CachedSettingsProvider` — это PSR-16 read-кэш. С 1.1.0 он также
 **write-through**: когда внутренний провайдер реализует
 `WritableSettingsProvider`, `set()`/`remove()` делегируют ему и инвалидируют
-закэшированную запись для ключа — поэтому чтение никогда не возвращает устаревшее
-значение после записи. Забиндите его как единственный
+закэшированную запись для ключа — поэтому следующее чтение видит новое значение.
+Если кэш не смог удалить запись, запись настройки всё равно успешна, а старое
+значение может отдаваться до истечения TTL. Забиндите его как единственный
 `WritableSettingsProvider`/`SettingsProvider`, и кэш остаётся когерентным
 автоматически.
 
@@ -270,7 +271,8 @@ $states = $inspector->describeAll(); // list<SettingState> for every declared ke
 - Приведение типов централизовано в `SettingDefinition::cast()`.
 - Несовпадение типа бросает `SettingTypeMismatchException`; геттеры не
   возвращают сырые нетипизированные значения.
-- Сбои кэша в `CachedSettingsProvider` считаются cache miss и не обходят
+- Сбои кэша в `CachedSettingsProvider` (включая недоступный бэкенд) считаются
+  cache miss и не обходят
   проверки типов.
 - Cache-ключи включают namespace и версию: `yii3-settings:v1:<key>`.
 - `secret=true` разрешён только для `SettingType::String` — инфорсится в

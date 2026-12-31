@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.4 — 2026-12-31
+
+- Fix: `CachedSettingsProvider` treats every cache failure as a miss. It used to catch only the PSR-16 exception for an illegal key, so with the cache backend down `get()` threw, and `set()`/`remove()` threw after the change had been stored (#41).
+
 ## 1.2.3 — 2026-11-27
 
 - Docs: the agent skill shows the key pattern with `\z` and says a missing value falls back to the definition default before the type default.
